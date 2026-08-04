@@ -37,7 +37,8 @@ def main() -> int:
         "PIL",
         "--collect-submodules",
         "photopilot_engine",
-        "photopilot_engine/__main__.py",
+        # Absolute-import launcher — safe as a frozen top-level script.
+        "run_engine.py",
     ]
     # These are optional; only add hooks if installed.
     for pkg in ("cv2", "pillow_heif", "send2trash", "numpy"):
