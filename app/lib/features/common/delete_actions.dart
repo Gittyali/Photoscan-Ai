@@ -1,0 +1,95 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/theme/app_colors.dart';
+import '../../core/utils/formatters.dart';
+import '../../engine/engine_client.dart';
+import '../../state/app_providers.dart';
+import '../../state/scan_controller.dart';
+import '../../state/settings_controller.dart';
+
+/// Deletes the given photos using the user's chosen delete mode, updates the
+/// in-memory scan result, and shows an undoable confirmation. All destructive
+/// paths funnel through here so behaviour (and the safety net) stays consistent.
+Future<void> performDelete(
+  BuildContext context,
+  WidgetRef ref,
+  List<String> paths, {
+  String noun = 'photos',
+}) async {
+  if (paths.isEmpty) return;
+  final messenger = ScaffoldMessenger.of(context);
+  final engine = ref.read(engineProvider);
+  final mode = ref.read(settingsProvider).deleteMode;
+
+  try {
+    final report = await engine.delete(paths, mode);
+    ref.read(scanControllerProvider.notifier).applyDeletion(report.deleted);
+
+    final where = switch (mode) {
+      DeleteMode.recycleBin => 'Recycle Bin',
+      DeleteMode.recoveryBin => 'Recovery Bin',
+      DeleteMode.permanent => 'deleted permanently',
+    };
+    final n = report.deleted.length;
+    final freed = Formatters.bytes(report.freedBytes);
+
+    final parts = <String>[
+      mode == DeleteMode.permanent
+          ? 'Permanently deleted $n $noun'
+          : 'Moved $n $noun to $where',
+      if (report.freedBytes > 0) 'freed $freed',
+    ];
+    if (report.refusedProtected.isNotEmpty) {
+      parts.add('${report.refusedProtected.length} protected kept safe');
+    }
+    if (report.failed.isNotEmpty) {
+      parts.add('${report.failed.length} could not be removed');
+    }
+
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(parts.join(' • ')),
+        duration: const Duration(seconds: 6),
+        action: mode == DeleteMode.permanent
+            ? null
+            : SnackBarAction(
+                label: 'Undo',
+                textColor: AppColors.accent,
+                onPressed: () => _undo(messenger, engine),
+              ),
+      ),
+    );
+  } catch (e) {
+    messenger.showSnackBar(
+      SnackBar(content: Text("Couldn't delete: $e")),
+    );
+  }
+}
+
+Future<void> _undo(ScaffoldMessengerState messenger, EngineClient engine) async {
+  try {
+    await engine.undoLast();
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text('Restored. Run a new scan to see them in the lists again.'),
+      ),
+    );
+  } catch (e) {
+    messenger.showSnackBar(SnackBar(content: Text("Couldn't undo: $e")));
+  }
+}
+
+/// Toggle a photo's protected flag both in the engine and in the current view.
+Future<void> toggleProtected(WidgetRef ref, String path, bool value) async {
+  await ref.read(engineProvider).setProtected(path, value);
+  ref.read(scanControllerProvider.notifier).setProtectedLocal(path, value);
+}
+
+// Keep the selected-folder provider import meaningful for callers that reset.
+void resetToHome(WidgetRef ref) {
+  ref.read(scanControllerProvider.notifier).reset();
+  ref.read(selectedFolderProvider.notifier).state = null;
+}

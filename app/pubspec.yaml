@@ -1,0 +1,37 @@
+name: photopilot_ai
+description: "PhotoPilot AI — clean up and organize your photo library, fully offline."
+publish_to: "none"
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.6.0 <4.0.0"
+  flutter: ">=3.27.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # State management — clean, testable, desktop-friendly.
+  flutter_riverpod: ^2.5.1
+
+  # Desktop window control (frameless window + custom title bar).
+  window_manager: ^0.4.2
+
+  # Native folder picker.
+  file_picker: ^8.1.2
+
+  # Local paths / settings persistence (all offline).
+  path: ^1.9.0
+  path_provider: ^2.1.4
+  shared_preferences: ^2.3.2
+
+  # Nice desktop icon set.
+  cupertino_icons: ^1.0.8
+
+dev_dependencies:
+  flutter_lints: ^4.0.0
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true

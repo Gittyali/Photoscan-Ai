@@ -129,6 +129,14 @@ def run_scan(
     processed = 0
     processed_bytes = 0
 
+    # Running tallies so the UI can show live findings during the scan (the
+    # full grouping still happens at the end). Exact duplicates and blurry
+    # photos can be counted incrementally; similar clusters cannot.
+    seen_hashes: dict[str, int] = {}
+    running_duplicates = 0
+    running_recoverable = 0
+    running_blurry = 0
+
     # Reasonable default: leave one core for the UI/OS.
     if max_workers is None:
         max_workers = max(1, (os.cpu_count() or 2) - 1)
@@ -169,6 +177,21 @@ def run_scan(
                     error_files += 1
                 photos.append(photo)
 
+                # Live tallies.
+                if options.detect_duplicates and photo.sha256:
+                    if photo.sha256 in seen_hashes:
+                        seen_hashes[photo.sha256] += 1
+                        running_duplicates += 1
+                        running_recoverable += photo.size_bytes
+                    else:
+                        seen_hashes[photo.sha256] = 1
+                if (
+                    options.detect_blurry
+                    and not photo.error
+                    and blur.is_blurry(photo.sharpness, options.blur_threshold)
+                ):
+                    running_blurry += 1
+
                 processed += 1
                 processed_bytes += raw["size_bytes"]
                 # Throttle progress emission: every file for small sets, less
@@ -185,6 +208,9 @@ def run_scan(
                             "currentFile": raw["name"],
                             "elapsedSeconds": round(elapsed, 1),
                             "remainingSeconds": round(remaining, 1),
+                            "duplicatesFound": running_duplicates,
+                            "blurryFound": running_blurry,
+                            "recoverableBytes": running_recoverable,
                         }
                     )
     except Exception as exc:  # noqa: BLE001 - pool-level failure
