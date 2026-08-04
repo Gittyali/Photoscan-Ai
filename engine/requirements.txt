@@ -1,0 +1,7 @@
+# PhotoPilot AI engine — runtime dependencies (all local, no network calls).
+numpy>=1.24
+Pillow>=10.0
+# Optional but recommended (the engine degrades gracefully without them):
+pillow-heif>=0.13     # HEIC/HEIF decoding
+opencv-python-headless>=4.8   # faster blur detection (falls back to NumPy)
+send2trash>=1.8       # Windows Recycle Bin support (falls back to Recovery Bin)

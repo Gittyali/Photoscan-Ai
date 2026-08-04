@@ -1,0 +1,30 @@
+# ---- Python engine ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+engine/build/
+engine/dist/
+*.spec
+
+# ---- Flutter / Dart ----
+app/.dart_tool/
+app/.flutter-plugins
+app/.flutter-plugins-dependencies
+app/build/
+app/.pub-cache/
+app/pubspec.lock
+app/windows/flutter/generated_plugin_registrant.*
+app/windows/flutter/generated_plugins.cmake
+
+# ---- Bundled engine binary (built per-machine) ----
+app/windows/engine/photopilot_engine.exe
+
+# ---- OS / editor ----
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log

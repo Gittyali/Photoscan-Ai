@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "photopilot-engine"
+version = "1.0.0"
+description = "Local, offline computer-vision engine for PhotoPilot AI"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.24",
+    "Pillow>=10.0",
+]
+
+[project.optional-dependencies]
+full = [
+    "pillow-heif>=0.13",
+    "opencv-python-headless>=4.8",
+    "send2trash>=1.8",
+]
+dev = [
+    "pytest>=7.4",
+    "pyinstaller>=6.0",
+]
+
+[tool.setuptools.packages.find]
+include = ["photopilot_engine*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
