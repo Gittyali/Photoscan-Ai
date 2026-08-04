@@ -11,6 +11,22 @@ your computer.** No cloud, no accounts, no AI API keys, no internet required.
 
 ---
 
+## ⬇️ Download the ready-to-run app (no coding needed)
+
+A finished Windows build is produced automatically in the cloud on every update.
+
+1. Open the **[Releases page](https://github.com/gittyali/photoscan-ai/releases)**.
+2. Under **"PhotoPilot AI — Windows (latest build)"**, download either:
+   - **`PhotoPilotAI-Setup.exe`** — run it to install (adds Start Menu & desktop
+     shortcuts; no admin rights required), **or**
+   - **`PhotoPilotAI-Windows-Portable.zip`** — unzip anywhere and double-click
+     `photopilot_ai.exe`.
+
+> If the build is still running, check the **Actions** tab for progress — the
+> download appears when the green check mark shows.
+
+The rest of this document is for developers who want to build from source.
+
 ## Highlights
 
 - 🔒 **100% offline & private** — images are analysed on your machine and never uploaded.

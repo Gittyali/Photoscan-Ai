@@ -23,7 +23,12 @@ def main() -> int:
         sys.executable,
         "-m",
         "PyInstaller",
-        "--onefile",
+        # One-DIR (not one-file): far more reliable with multiprocessing 'spawn'
+        # (workers reuse the extracted folder instead of re-unpacking a one-file
+        # bundle on every launch). Produces dist/photopilot_engine/ with the exe
+        # plus its _internal folder.
+        "--onedir",
+        "--noconfirm",
         "--name",
         APP_NAME,
         "--console",  # engine talks over stdio; keep the console pipe available

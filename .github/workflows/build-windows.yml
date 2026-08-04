@@ -1,0 +1,117 @@
+name: Build Windows App
+
+# Builds the finished, ready-to-run Windows app in the cloud and publishes the
+# download. Runs automatically on every push to the working branch, and can also
+# be started by hand from the Actions tab ("Run workflow").
+
+on:
+  push:
+    branches:
+      - "claude/photopilot-ai-windows-app-w2avac"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      # ---- 1. Build the Python computer-vision engine ----
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Build engine (PyInstaller)
+        working-directory: engine
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pyinstaller
+          python build_engine.py
+
+      # ---- 2. Build the Flutter Windows app ----
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Build Flutter Windows release
+        working-directory: app
+        run: |
+          flutter config --enable-windows-desktop
+          flutter create --platforms=windows .
+          flutter pub get
+          flutter build windows --release
+
+      # ---- 3. Bundle the engine next to the app ----
+      - name: Bundle engine with the app
+        shell: pwsh
+        run: |
+          $release = "app\build\windows\x64\runner\Release"
+          New-Item -ItemType Directory -Force -Path "$release\engine" | Out-Null
+          Copy-Item -Recurse -Force "engine\dist\photopilot_engine\*" "$release\engine\"
+          Write-Host "Bundled engine into $release\engine"
+          Get-ChildItem "$release" | Select-Object Name
+
+      # ---- 4a. Portable ZIP (always produced) ----
+      - name: Create portable ZIP
+        shell: pwsh
+        run: |
+          $release = "app\build\windows\x64\runner\Release"
+          Compress-Archive -Path "$release\*" -DestinationPath "PhotoPilotAI-Windows-Portable.zip" -Force
+          Write-Host "Created PhotoPilotAI-Windows-Portable.zip"
+
+      # ---- 4b. Installer (best-effort; won't fail the build) ----
+      - name: Install Inno Setup
+        shell: pwsh
+        continue-on-error: true
+        run: choco install innosetup -y --no-progress
+
+      - name: Build installer
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (Test-Path $iscc) {
+            & $iscc "installer\photopilot.iss"
+          } else {
+            Write-Warning "Inno Setup not found; skipping installer (portable ZIP is still available)."
+          }
+
+      # ---- 5. Upload downloads ----
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: PhotoPilotAI-Windows
+          path: |
+            PhotoPilotAI-Windows-Portable.zip
+            installer_output/PhotoPilotAI-Setup.exe
+          if-no-files-found: warn
+
+      - name: Publish downloadable release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: windows-latest
+          name: PhotoPilot AI — Windows (latest build)
+          prerelease: true
+          body: |
+            Ready-to-run Windows build of PhotoPilot AI, built automatically.
+
+            **How to install:**
+            - **PhotoPilotAI-Setup.exe** — download and run it. It installs the app
+              and adds Start Menu / desktop shortcuts. No admin rights needed.
+            - **PhotoPilotAI-Windows-Portable.zip** — no installer: unzip anywhere
+              and double-click `photopilot_ai.exe`.
+
+            100% offline — your photos never leave your computer.
+          files: |
+            PhotoPilotAI-Windows-Portable.zip
+            installer_output/PhotoPilotAI-Setup.exe
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

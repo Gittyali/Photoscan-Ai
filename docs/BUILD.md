@@ -35,8 +35,11 @@ python build_engine.py      :: produces dist\photopilot_engine.exe
 ```
 
 `build_engine.py` bundles NumPy, Pillow, and — when installed — OpenCV,
-pillow-heif, and send2trash. The result is a single self-contained
-`photopilot_engine.exe`; end users need no Python install.
+pillow-heif, and send2trash. The result is a self-contained
+`dist\photopilot_engine\` folder (containing `photopilot_engine.exe` and its
+`_internal` files); end users need no Python install. A one-*dir* build is used
+rather than one-file because it is far more reliable with the engine's
+multiprocessing scan pool.
 
 > HEIC support requires `pillow-heif`; Recycle Bin support requires
 > `send2trash`. Both are optional — the engine degrades gracefully (HEIC files
@@ -79,14 +82,7 @@ or `pip install -r engine/requirements.txt`).
 
 ## Step 4 — Release build with the bundled engine
 
-1. Copy the engine binary into the app so it ships alongside the UI:
-
-   ```bat
-   mkdir app\windows\engine
-   copy engine\dist\photopilot_engine.exe app\windows\engine\photopilot_engine.exe
-   ```
-
-2. Build the release:
+1. Build the release:
 
    ```bat
    cd app
@@ -95,12 +91,13 @@ or `pip install -r engine/requirements.txt`).
 
    Output: `app\build\windows\x64\runner\Release\`.
 
-3. Place the engine next to the built app executable so the app can find it:
+2. Copy the engine **folder** next to the built app executable so the app can
+   find it:
 
    ```bat
    mkdir app\build\windows\x64\runner\Release\engine
-   copy engine\dist\photopilot_engine.exe ^
-        app\build\windows\x64\runner\Release\engine\photopilot_engine.exe
+   xcopy /E /I /Y engine\dist\photopilot_engine ^
+        app\build\windows\x64\runner\Release\engine
    ```
 
 The app searches these locations (in order) for the engine:
