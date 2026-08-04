@@ -69,8 +69,10 @@ still receive `cancel_scan` while the scan is in flight.
 
 1. **Index** — walk the folder tree once (`scanner.py`), filtering to supported
    extensions and skipping unreadable directories. We now know the true total.
-2. **Analyse (parallel)** — a `ProcessPoolExecutor` (spawn start method, matching
-   Windows and safe from the scan thread) computes per file:
+2. **Analyse (parallel)** — a `ThreadPoolExecutor` computes per file (threads,
+   not processes: a packaged Windows app can't reliably spawn child processes,
+   and the heavy steps — file reads, hashlib, Pillow decode, NumPy — release the
+   GIL, so threads parallelise well):
    - SHA-256 of the raw bytes (exact duplicates),
    - perceptual dHash (similarity),
    - variance-of-Laplacian sharpness (blur),

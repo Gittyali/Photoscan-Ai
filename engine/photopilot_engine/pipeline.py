@@ -3,23 +3,25 @@
 This is what keeps the UI responsive on huge libraries:
 
 * files are walked once into a list so we know the real total up front;
-* each file is analysed in a **worker process** (SHA-256 + perceptual hash +
-  sharpness + dimensions), spreading CPU-bound decoding across all cores;
+* each file is analysed in a **worker thread** (SHA-256 + perceptual hash +
+  sharpness + dimensions); the heavy steps — file reads, hashlib, Pillow decode
+  and NumPy math — all release the GIL, so threads genuinely run in parallel;
 * results stream back as they complete, driving live progress (count, current
   file, ETA) without ever blocking the caller;
 * grouping (duplicates, similar, blurry) happens once at the end on cheap
   metadata.
 
-The worker function is deliberately top-level and side-effect-free so it pickles
-cleanly for ``ProcessPoolExecutor`` on Windows (spawn start method).
+Threads (not processes) are used on purpose: a packaged Windows app (PyInstaller)
+cannot reliably spawn child processes, so a process pool crashes the frozen
+engine mid-scan. Threads need no subprocess spawning and are rock-solid once
+frozen, while still parallelising the GIL-releasing CV work.
 """
 
 from __future__ import annotations
 
-import multiprocessing
 import os
 import time
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Callable
 
@@ -52,7 +54,7 @@ class _RawResult:
 
 
 def _analyse_file(entry_tuple: tuple) -> dict:
-    """Worker: fully analyse one file. Runs in a separate process.
+    """Worker: fully analyse one file. Runs on a worker thread.
 
     Returns a plain dict (always) so a single bad file can never crash a worker
     or the pool — every failure is captured in the ``error`` field.
@@ -137,24 +139,19 @@ def run_scan(
     running_recoverable = 0
     running_blurry = 0
 
-    # Reasonable default: leave one core for the UI/OS.
+    # Thread count tuned for GIL-releasing CV work: a small multiple of the core
+    # count keeps all cores busy during native decode/hash/math without excess
+    # context switching.
     if max_workers is None:
-        max_workers = max(1, (os.cpu_count() or 2) - 1)
+        max_workers = min(16, max(2, (os.cpu_count() or 2) * 2))
 
     args = [(f.path, f.name, f.size_bytes, f.modified) for f in files]
 
     on_progress({"phase": "scanning", "total": total, "processed": 0})
 
-    # Use 'spawn' explicitly. It matches Windows (the ship target) and, unlike
-    # 'fork', is safe to launch from inside the engine's scan worker thread —
-    # forking a multi-threaded process can deadlock the child.
-    mp_context = multiprocessing.get_context("spawn")
-
     try:
-        with ProcessPoolExecutor(max_workers=max_workers, mp_context=mp_context) as pool:
-            # chunksize amortises IPC overhead across many small files.
-            chunksize = max(1, min(64, total // (max_workers * 8) or 1))
-            for raw in pool.map(_analyse_file, args, chunksize=chunksize):
+        with ThreadPoolExecutor(max_workers=max_workers) as pool:
+            for raw in pool.map(_analyse_file, args):
                 if is_cancelled():
                     pool.shutdown(cancel_futures=True)
                     return None
