@@ -41,8 +41,17 @@ class EngineClient {
   bool heicSupported = false;
   bool acceleratedBlur = false;
 
+  // Diagnostics captured to explain a failed/crashed engine to the user.
+  final List<String> _stderrTail = [];
+  String _resolvedCommand = '';
+  IOSink? _engineLog;
+
   Stream<ScanProgress> get scanProgress => _progressController.stream;
   bool get isRunning => _process != null;
+
+  String get _stderrText => _stderrTail.isEmpty
+      ? '(the engine produced no error output)'
+      : _stderrTail.join('\n');
 
   /// Locate the engine executable.
   ///
@@ -88,6 +97,23 @@ class EngineClient {
     if (cmd.args.contains('-m')) {
       workingDir = _findDevEngineDir();
     }
+    _resolvedCommand = '${cmd.executable} ${cmd.args.join(' ')}'.trim();
+
+    // If we resolved to the dev Python fallback but there's no engine source
+    // tree, the bundled engine is missing — say so precisely.
+    final bool isBundledExe = cmd.args.isEmpty;
+    if (!isBundledExe && workingDir == null) {
+      throw EngineException(
+        'The photo engine could not be found.\n\n'
+        'The file "engine\\photopilot_engine.exe" should sit next to the app, '
+        'but it is missing. Please reinstall the app (use the installer), and '
+        'if your antivirus quarantined it, allow it and try again.',
+      );
+    }
+
+    // Open a debug log next to the app data so failures are diagnosable.
+    _openEngineLog(dataDir);
+    _log('--- engine start ---\ncommand: $_resolvedCommand\n');
 
     try {
       _process = await Process.start(
@@ -101,7 +127,8 @@ class EngineClient {
       );
     } catch (e) {
       throw EngineException(
-        'Could not start the photo engine. Please reinstall the app.\n$e',
+        'Could not start the photo engine.\n\n'
+        'Tried to run: $_resolvedCommand\n$e',
       );
     }
 
@@ -110,22 +137,60 @@ class EngineClient {
         .transform(const LineSplitter())
         .listen(_onLine, onError: (_) {});
 
-    // Drain stderr so a full pipe never blocks the engine; keep last lines.
+    // Capture stderr: drain it (so a full pipe never blocks the engine), keep a
+    // rolling tail for diagnostics, and mirror it to the debug log.
     _process!.stderr
         .transform(utf8.decoder)
         .transform(const LineSplitter())
-        .listen((_) {}, onError: (_) {});
+        .listen((line) {
+      _stderrTail.add(line);
+      if (_stderrTail.length > 40) _stderrTail.removeAt(0);
+      _log('[engine] $line');
+    }, onError: (_) {});
 
     unawaited(_process!.exitCode.then(_onExit));
 
-    final result = await _send('init', {'dataDir': dataDir});
-    heicSupported = result['heicSupported'] as bool? ?? false;
-    acceleratedBlur = result['acceleratedBlur'] as bool? ?? false;
-    _initialized = true;
+    try {
+      final result = await _send('init', {'dataDir': dataDir})
+          .timeout(const Duration(seconds: 20));
+      heicSupported = result['heicSupported'] as bool? ?? false;
+      acceleratedBlur = result['acceleratedBlur'] as bool? ?? false;
+      _initialized = true;
+      _log('init ok (heic=$heicSupported, cv2=$acceleratedBlur)');
+    } on TimeoutException {
+      _process?.kill();
+      throw EngineException(
+        'The photo engine started but did not respond.\n\n'
+        'Details:\n$_stderrText',
+      );
+    }
+  }
+
+  void _openEngineLog(String dataDir) {
+    try {
+      final dir = Directory(p.join(dataDir, 'logs'));
+      dir.createSync(recursive: true);
+      _engineLog = File(p.join(dir.path, 'engine_client.log'))
+          .openWrite(mode: FileMode.write);
+    } catch (_) {
+      _engineLog = null;
+    }
+  }
+
+  void _log(String message) {
+    try {
+      _engineLog?.writeln('${DateTime.now().toIso8601String()} $message');
+    } catch (_) {}
   }
 
   void _onExit(int code) {
-    final err = EngineException('The photo engine stopped unexpectedly.');
+    _log('engine exited with code $code');
+    // Build a friendly-but-informative message including the real error output,
+    // so a non-technical user can see (and share) exactly what went wrong.
+    final err = EngineException(
+      'The photo engine stopped unexpectedly (exit code $code).\n\n'
+      'What the engine reported:\n$_stderrText',
+    );
     for (final c in _pending.values) {
       if (!c.isCompleted) c.completeError(err);
     }

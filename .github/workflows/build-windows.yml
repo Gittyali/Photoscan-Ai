@@ -31,8 +31,11 @@ jobs:
         working-directory: engine
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install pyinstaller
+          # Install a lean, PyInstaller-friendly dependency set. OpenCV is
+          # intentionally omitted: its native DLLs are the most common cause of
+          # frozen-app crashes / antivirus false-positives, and the engine has a
+          # tested pure-NumPy fallback for blur detection.
+          pip install numpy Pillow pillow-heif send2trash pyinstaller
           python build_engine.py
 
       # ---- 2. Build the Flutter Windows app ----

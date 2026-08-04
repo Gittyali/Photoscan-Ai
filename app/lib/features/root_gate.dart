@@ -97,10 +97,28 @@ class _EngineError extends StatelessWidget {
             const SizedBox(height: 16),
             Text("The photo engine didn't start",
                 style: theme.textTheme.titleLarge, textAlign: TextAlign.center),
-            const SizedBox(height: 8),
-            Text(message,
-                style: theme.textTheme.bodyMedium, textAlign: TextAlign.center),
-            const SizedBox(height: 24),
+            const SizedBox(height: 12),
+            // Scrollable + selectable so the underlying cause is visible and
+            // can be copied/shared.
+            Container(
+              constraints: const BoxConstraints(maxHeight: 260),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: theme.colorScheme.outline),
+              ),
+              child: Scrollbar(
+                child: SingleChildScrollView(
+                  child: SelectableText(
+                    message,
+                    style: const TextStyle(
+                        fontFamily: 'Consolas', fontSize: 12, height: 1.4),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 20),
             FilledButton.icon(
               onPressed: onRetry,
               icon: const Icon(Icons.refresh, size: 18),
