@@ -8,6 +8,7 @@ on:
   push:
     branches:
       - "claude/photopilot-ai-windows-app-w2avac"
+      - "claude/photoscan-video-scan-eri56n"
   workflow_dispatch:
 
 permissions:
@@ -37,6 +38,43 @@ jobs:
           # tested pure-NumPy fallback for blur detection.
           pip install numpy Pillow pillow-heif send2trash pyinstaller
           python build_engine.py
+
+      # ---- 1b. Bundle FFmpeg + FFprobe next to the engine (for VideoScan) ----
+      # Downloaded at build time on the Windows runner; the shipped app never
+      # fetches anything. Placed beside photopilot_engine.exe so the engine's
+      # locator (video/ffmpeg.py) finds them. FFmpeg is invoked as a separate
+      # process (arm's-length), not linked into the app.
+      - name: Download & bundle FFmpeg
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $dest = "engine\dist\photopilot_engine"
+          if (-not (Test-Path $dest)) { throw "Engine dist folder not found: $dest" }
+
+          $sources = @(
+            "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip",
+            "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip"
+          )
+          $ok = $false
+          foreach ($url in $sources) {
+            try {
+              Write-Host "Downloading FFmpeg from $url"
+              Invoke-WebRequest -Uri $url -OutFile ffmpeg.zip -UseBasicParsing -TimeoutSec 300
+              $ok = $true
+              break
+            } catch {
+              Write-Warning "Failed from $url : $_"
+            }
+          }
+          if (-not $ok) { throw "Could not download FFmpeg from any source" }
+
+          Expand-Archive -Path ffmpeg.zip -DestinationPath ffmpeg_extracted -Force
+          $ff = Get-ChildItem -Path ffmpeg_extracted -Recurse -Filter ffmpeg.exe | Select-Object -First 1
+          $fp = Get-ChildItem -Path ffmpeg_extracted -Recurse -Filter ffprobe.exe | Select-Object -First 1
+          if (-not $ff -or -not $fp) { throw "ffmpeg.exe / ffprobe.exe not found in archive" }
+          Copy-Item $ff.FullName (Join-Path $dest "ffmpeg.exe")  -Force
+          Copy-Item $fp.FullName (Join-Path $dest "ffprobe.exe") -Force
+          Write-Host "Bundled FFmpeg + FFprobe into $dest"
 
       # ---- 2. Build the Flutter Windows app ----
       - name: Set up Flutter

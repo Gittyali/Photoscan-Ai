@@ -151,6 +151,43 @@ without a re-scan.
 (`WindowScaffold`) provides drag-to-move and min/max/close. An in-app nested
 `Navigator` sits below the title bar so it stays visible across all screens.
 
+## VideoScan (the second area)
+
+VideoScan extends the **same** two-process app rather than replacing anything.
+The Flutter title bar hosts a mode switch (Photo Scan / Video Scan); each area
+has its own nested `Navigator` and Riverpod controllers, so their state never
+collides. PhotoScan is untouched.
+
+**Engine** (`engine/photopilot_engine/video/`) mirrors the photo pipeline and
+reuses its primitives (`blur.sharpness_score`, `hashing`, `imageio`,
+`RecoveryManager`, `ProtectedStore`). New protocol commands — `scan_videos`,
+`clear_video_cache` — reuse the existing scan-thread, cancel, and delete
+machinery. All heavy decoding is delegated to a **bundled FFmpeg/FFprobe**
+(`video/ffmpeg.py` locates it next to the engine; invoked as a separate process,
+which is unrelated to the multiprocessing "spawn" a frozen app can't do). If the
+binary is missing the engine still starts and PhotoScan works; VideoScan reports
+its backend as unavailable.
+
+Pipeline (`video/pipeline.py`): walk (`walk_videos`, honouring the
+include-subfolders opt-in) → per file, in parallel: metadata (`video/metadata.py`
+via FFprobe, with an FFmpeg-stderr fallback), a bounded set of **fast-seek**
+frames (`video/frames.py`) turned into a poster + a filmstrip sprite, and blur +
+perceptual-signature analysis (`video/analysis.py`) → group into exact
+duplicates (`video/duplicates.py`, staged size → partial-hash → full SHA-256),
+similar clusters (`video/similarity.py`, frame-signature distance with a keeper
+recommendation), and blurry classes. Results are cached by `(path, size, mtime)`
+in SQLite (`video/cache.py`) so rescans are near-instant; the cache is clearable
+from Settings.
+
+**Preview architecture** keeps the UI responsive with thousands of videos:
+the grid shows a cached poster; hovering scrubs the pre-generated **filmstrip
+sprite** (pure image swap, no decode); after a short dwell a **single** shared
+libmpv player (`media_kit`) plays a live looping preview with audio at the
+remembered volume, and the cursor scrubs it by seeking. Only one live preview
+exists at a time. The full viewer uses the same player with custom controls and
+a keyboard-driven Previous/Keep/Delete/Next flow; deletes route through the
+existing `RecoveryManager` to the Recycle Bin and auto-advance to the next video.
+
 ## Error handling philosophy
 
 Failures are contained at the smallest scope: a bad file is recorded as a

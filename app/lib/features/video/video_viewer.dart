@@ -369,8 +369,10 @@ class _ControlBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final double max = duration.inMilliseconds.toDouble();
-    final double value = position.inMilliseconds.toDouble().clamp(0, max <= 0 ? 1 : max);
+    final double maxMs = duration.inMilliseconds.toDouble();
+    final double sliderMax = maxMs <= 0 ? 1.0 : maxMs;
+    final double value =
+        position.inMilliseconds.toDouble().clamp(0.0, sliderMax).toDouble();
     return Container(
       color: Colors.black,
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
@@ -393,7 +395,7 @@ class _ControlBar extends StatelessWidget {
                   ),
                   child: Slider(
                     min: 0,
-                    max: max <= 0 ? 1 : max,
+                    max: sliderMax,
                     value: value,
                     onChangeStart: (_) => onDragStart(),
                     onChanged: (v) =>

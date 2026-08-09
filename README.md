@@ -27,9 +27,24 @@ A finished Windows build is produced automatically in the cloud on every update.
 
 The rest of this document is for developers who want to build from source.
 
+## Two areas: Photo Scan & Video Scan
+
+The app has two top-level areas you switch between from the title bar:
+
+- **Photo Scan** — exact duplicates, blurry shots, and similar look-alikes (below).
+- **Video Scan** — the same idea for videos: pick a folder (optionally including
+  subfolders, off by default), and get a responsive grid of video cards with
+  duration, resolution, size and format. **Hover a card to preview it** — the
+  cursor scrubs through the timeline (left = start, right = end) and, after a
+  moment, plays a live looping preview with **audio and volume controls**.
+  Double-click for a full built-in viewer with a keyboard-first review flow
+  (Previous · Keep · Delete · Next). Find **duplicate**, **similar**, **blurry**,
+  **short**, and **large** videos; deletes go to the **Windows Recycle Bin**.
+  Everything is analysed locally with a bundled FFmpeg — nothing is uploaded.
+
 ## Highlights
 
-- 🔒 **100% offline & private** — images are analysed on your machine and never uploaded.
+- 🔒 **100% offline & private** — images and videos are analysed on your machine and never uploaded.
 - 🖼️ **Handles big libraries** — designed for 10,000+ photos across nested subfolders.
 - ⚡ **Never freezes** — heavy work runs in a multi-process engine; the UI stays smooth.
 - 🎯 **Three kinds of cleanup**
