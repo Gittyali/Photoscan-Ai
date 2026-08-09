@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import 'engine_models.dart';
+import 'video_models.dart';
 
 /// Where a deleted file should go. Mirrors the engine's DeleteMode.
 enum DeleteMode { recycleBin, recoveryBin, permanent }
@@ -36,11 +37,14 @@ class EngineClient {
   final Map<String, Completer<dynamic>> _pending = {};
   final StreamController<ScanProgress> _progressController =
       StreamController<ScanProgress>.broadcast();
+  final StreamController<VideoScanProgress> _videoProgressController =
+      StreamController<VideoScanProgress>.broadcast();
 
   bool _initialized = false;
   bool heicSupported = false;
   bool acceleratedBlur = false;
   bool recycleBinSupported = false;
+  bool videoSupported = false;
 
   // Diagnostics captured to explain a failed/crashed engine to the user.
   final List<String> _stderrTail = [];
@@ -48,6 +52,8 @@ class EngineClient {
   IOSink? _engineLog;
 
   Stream<ScanProgress> get scanProgress => _progressController.stream;
+  Stream<VideoScanProgress> get videoScanProgress =>
+      _videoProgressController.stream;
   bool get isRunning => _process != null;
 
   String get _stderrText => _stderrTail.isEmpty
@@ -157,9 +163,10 @@ class EngineClient {
       heicSupported = result['heicSupported'] as bool? ?? false;
       acceleratedBlur = result['acceleratedBlur'] as bool? ?? false;
       recycleBinSupported = result['recycleBinSupported'] as bool? ?? false;
+      videoSupported = result['videoSupported'] as bool? ?? false;
       _initialized = true;
       _log('init ok (heic=$heicSupported, cv2=$acceleratedBlur, '
-          'recycleBin=$recycleBinSupported)');
+          'recycleBin=$recycleBinSupported, video=$videoSupported)');
     } on TimeoutException {
       _process?.kill();
       throw EngineException(
@@ -213,9 +220,11 @@ class EngineClient {
 
     // Unsolicited event (e.g. scan progress).
     if (msg.containsKey('event')) {
+      final data = (msg['data'] as Map?)?.cast<String, dynamic>() ?? const {};
       if (msg['event'] == 'scan_progress') {
-        _progressController
-            .add(ScanProgress.fromJson((msg['data'] as Map).cast<String, dynamic>()));
+        _progressController.add(ScanProgress.fromJson(data));
+      } else if (msg['event'] == 'video_scan_progress') {
+        _videoProgressController.add(VideoScanProgress.fromJson(data));
       }
       return;
     }
@@ -270,6 +279,26 @@ class EngineClient {
 
   Future<void> cancelScan() => _send('cancel_scan');
 
+  /// Scan a folder for videos. Shares the cancel/scan-thread machinery with the
+  /// photo scan, so [cancelScan] cancels an in-flight video scan too.
+  Future<VideoScanResult?> scanVideos(
+      String root, Map<String, dynamic> options) async {
+    _ensureReady();
+    final result = await _send('scan_videos', {'root': root, 'options': options});
+    final map = (result as Map).cast<String, dynamic>();
+    if (map['cancelled'] == true) return null;
+    return VideoScanResult.fromJson(
+        (map['result'] as Map).cast<String, dynamic>());
+  }
+
+  /// Wipe the VideoScan analysis cache (metadata, hashes, previews). Returns the
+  /// number of cached entries removed.
+  Future<int> clearVideoCache() async {
+    _ensureReady();
+    final result = await _send('clear_video_cache');
+    return ((result as Map)['cleared'] as num?)?.toInt() ?? 0;
+  }
+
   Future<String?> thumbnail(String path, {int size = 320}) async {
     _ensureReady();
     try {
@@ -318,5 +347,6 @@ class EngineClient {
     _process?.kill();
     _process = null;
     await _progressController.close();
+    await _videoProgressController.close();
   }
 }

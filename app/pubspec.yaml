@@ -20,6 +20,13 @@ dependencies:
   # Native folder picker.
   file_picker: ^8.1.2
 
+  # Local video playback (libmpv-based, desktop-first): powers hover previews and
+  # the built-in viewer with play/pause/seek/volume/mute/fullscreen + audio. The
+  # Windows libs are bundled so nothing is fetched at runtime.
+  media_kit: ^1.1.10
+  media_kit_video: ^1.2.4
+  media_kit_libs_windows_video: ^1.0.9
+
   # Local paths / settings persistence (all offline).
   path: ^1.9.0
   path_provider: ^2.1.4

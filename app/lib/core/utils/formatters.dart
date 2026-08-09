@@ -32,6 +32,35 @@ class Formatters {
     return 'About ${hours}h ${rem}m left';
   }
 
+  /// Seconds → "00:47", "12:03", "1:23:45". Used for video durations.
+  static String duration(double seconds) {
+    if (seconds.isNaN || seconds.isInfinite || seconds < 0) seconds = 0;
+    final int total = seconds.round();
+    final int h = total ~/ 3600;
+    final int m = (total % 3600) ~/ 60;
+    final int s = total % 60;
+    String two(int v) => v.toString().padLeft(2, '0');
+    if (h > 0) return '$h:${two(m)}:${two(s)}';
+    return '${two(m)}:${two(s)}';
+  }
+
+  /// Pixel height → a friendly quality label: 1080 → "1080p", 2160 → "4K".
+  static String resolutionLabel(int height) {
+    if (height <= 0) return '—';
+    const tiers = [
+      [2160, 0], // 0 => "4K"
+      [1440, 1440],
+      [1080, 1080],
+      [720, 720],
+      [480, 480],
+      [360, 360],
+    ];
+    for (final t in tiers) {
+      if (height >= t[0]) return t[1] == 0 ? '4K' : '${t[1]}p';
+    }
+    return '${height}p';
+  }
+
   /// Compact integer with thousands separators: 12345 → "12,345".
   static String count(int value) {
     final String s = value.abs().toString();

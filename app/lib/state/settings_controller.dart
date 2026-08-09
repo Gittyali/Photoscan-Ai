@@ -40,6 +40,14 @@ class SettingsController extends StateNotifier<AppSettings> {
       _persist(state.copyWith(detectDuplicates: v));
   void setDetectBlurry(bool v) => _persist(state.copyWith(detectBlurry: v));
   void setDetectSimilar(bool v) => _persist(state.copyWith(detectSimilar: v));
+
+  // ---- VideoScan preferences ----
+  void setIncludeSubfolders(bool v) =>
+      _persist(state.copyWith(includeSubfolders: v));
+  void setPreviewVolume(double v) =>
+      _persist(state.copyWith(previewVolume: v.clamp(0.0, 1.0)));
+  void setVideoThumbSize(VideoThumbSize s) =>
+      _persist(state.copyWith(videoThumbSize: s));
 }
 
 /// Overridden in main() once SharedPreferences has loaded.

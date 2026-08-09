@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:media_kit/media_kit.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -8,6 +9,9 @@ import 'state/settings_controller.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Initialise the video backend (libmpv) for VideoScan playback/previews.
+  MediaKit.ensureInitialized();
 
   // Frameless window with a custom Windows 11-style title bar.
   await windowManager.ensureInitialized();
