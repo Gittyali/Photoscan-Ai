@@ -49,6 +49,45 @@ class ScanOptions:
         )
 
 
+# VideoScan sensitivity maps. Blur uses a multiplier on the default thresholds
+# (higher = flags more videos as blurry); similarity uses an average-Hamming
+# threshold (higher = groups more loosely).
+VIDEO_BLUR_SENSITIVITY = {"low": 0.7, "medium": 1.0, "high": 1.4}
+VIDEO_SIMILAR_SENSITIVITY = {"low": 8.0, "medium": 12.0, "high": 18.0}
+
+
+@dataclass
+class VideoScanOptions:
+    """Options for a VideoScan, sent by the UI (camelCase on the wire)."""
+
+    include_subfolders: bool = False
+    blur_sensitivity: str = "medium"
+    similar_sensitivity: str = "medium"
+    detect_duplicates: bool = True
+    detect_similar: bool = True
+    detect_blurry: bool = True
+
+    @property
+    def blur_factor(self) -> float:
+        return VIDEO_BLUR_SENSITIVITY.get(self.blur_sensitivity, 1.0)
+
+    @property
+    def similar_threshold(self) -> float:
+        return VIDEO_SIMILAR_SENSITIVITY.get(self.similar_sensitivity, 12.0)
+
+    @classmethod
+    def from_dict(cls, data: dict | None) -> "VideoScanOptions":
+        data = data or {}
+        return cls(
+            include_subfolders=bool(data.get("includeSubfolders", False)),
+            blur_sensitivity=data.get("blurSensitivity", "medium"),
+            similar_sensitivity=data.get("similarSensitivity", "medium"),
+            detect_duplicates=data.get("detectDuplicates", True),
+            detect_similar=data.get("detectSimilar", True),
+            detect_blurry=data.get("detectBlurry", True),
+        )
+
+
 class ProtectedStore:
     """Thread-safe persistent set of protected file paths."""
 

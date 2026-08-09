@@ -40,6 +40,7 @@ class EngineServer:
         self._protected: ProtectedStore | None = None
         self._recovery: RecoveryManager | None = None
         self._thumbs: ThumbnailCache | None = None
+        self._video_cache = None  # lazily created VideoCache
         self._cancel_event = threading.Event()
         self._scan_thread: threading.Thread | None = None
         self._running = True
@@ -121,6 +122,15 @@ class EngineServer:
         from .blur import _HAVE_CV2
         from .recovery import _HAVE_SEND2TRASH
 
+        # VideoScan availability depends on the bundled FFmpeg; report it so the
+        # UI can show a clear message instead of failing mysteriously.
+        try:
+            from .video import ffmpeg as _vffmpeg
+
+            video_supported = _vffmpeg.AVAILABLE
+        except Exception:  # noqa: BLE001 - never let video import break init
+            video_supported = False
+
         self._reply(
             req_id,
             {
@@ -128,6 +138,7 @@ class EngineServer:
                 "heicSupported": HEIC_SUPPORTED,
                 "acceleratedBlur": _HAVE_CV2,
                 "recycleBinSupported": _HAVE_SEND2TRASH,
+                "videoSupported": video_supported,
             },
         )
 
@@ -169,6 +180,72 @@ class EngineServer:
     def _cmd_cancel_scan(self, req_id: Any, args: dict) -> None:
         self._cancel_event.set()
         self._reply(req_id, {"cancelling": True})
+
+    # ---- video commands ----------------------------------------------------
+    def _get_video_cache(self):
+        if self._video_cache is None:
+            from .video.cache import VideoCache
+
+            self._video_cache = VideoCache(self._data_dir)  # type: ignore[arg-type]
+        return self._video_cache
+
+    def _cmd_scan_videos(self, req_id: Any, args: dict) -> None:
+        if not self._require_init(req_id):
+            return
+        if self._scan_thread and self._scan_thread.is_alive():
+            self._error(req_id, "A scan is already running")
+            return
+
+        root = args.get("root")
+        if not root or not Path(root).exists():
+            self._error(req_id, "Folder not found")
+            return
+
+        from .settings import VideoScanOptions
+        from .video import ffmpeg as vffmpeg
+        from .video.pipeline import run_video_scan
+
+        if not vffmpeg.AVAILABLE:
+            self._error(
+                req_id,
+                "The video engine (FFmpeg) is not available. Please reinstall the "
+                "app so the bundled video tools are present.",
+            )
+            return
+
+        options = VideoScanOptions.from_dict(args.get("options"))
+        cache = self._get_video_cache()
+        self._cancel_event.clear()
+
+        def worker() -> None:
+            try:
+                result = run_video_scan(
+                    root=root,
+                    options=options,
+                    protected=self._protected,  # type: ignore[arg-type]
+                    cache=cache,
+                    on_progress=lambda d: self._emit("video_scan_progress", d),
+                    is_cancelled=self._cancel_event.is_set,
+                )
+                if result is None:
+                    self._reply(req_id, {"cancelled": True})
+                else:
+                    self._reply(req_id, {"cancelled": False, "result": result.to_dict()})
+            except Exception as exc:  # noqa: BLE001
+                log.exception("Video scan failed")
+                self._error(req_id, f"Video scan failed: {exc}")
+
+        self._scan_thread = threading.Thread(target=worker, name="video_scan", daemon=True)
+        self._scan_thread.start()
+
+    def _cmd_clear_video_cache(self, req_id: Any, args: dict) -> None:
+        if not self._require_init(req_id):
+            return
+        try:
+            removed = self._get_video_cache().clear()
+            self._reply(req_id, {"cleared": removed})
+        except Exception as exc:  # noqa: BLE001
+            self._error(req_id, f"Could not clear cache: {exc}")
 
     def _cmd_thumbnail(self, req_id: Any, args: dict) -> None:
         if not self._require_init(req_id):
@@ -241,5 +318,10 @@ class EngineServer:
 
     def _cmd_shutdown(self, req_id: Any, args: dict) -> None:
         self._cancel_event.set()
+        if self._video_cache is not None:
+            try:
+                self._video_cache.close()
+            except Exception:  # noqa: BLE001
+                pass
         self._running = False
         self._reply(req_id, {"bye": True})

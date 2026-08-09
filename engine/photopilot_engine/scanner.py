@@ -24,6 +24,31 @@ SUPPORTED_EXTENSIONS = {
     ".heif",
 }
 
+# Video containers handled by VideoScan. FFmpeg can read far more than this, so
+# the set is generous; anything FFmpeg can't decode is reported as an error item
+# rather than crashing the scan.
+VIDEO_EXTENSIONS = {
+    ".mp4",
+    ".mov",
+    ".webm",
+    ".avi",
+    ".mkv",
+    ".wmv",
+    ".m4v",
+    ".3gp",
+    ".3g2",
+    ".mpg",
+    ".mpeg",
+    ".m2ts",
+    ".mts",
+    ".ts",
+    ".flv",
+    ".ogv",
+    ".vob",
+    ".m2v",
+    ".mxf",
+}
+
 
 @dataclass
 class FileEntry:
@@ -36,6 +61,10 @@ class FileEntry:
 
 def is_supported(name: str) -> bool:
     return os.path.splitext(name)[1].lower() in SUPPORTED_EXTENSIONS
+
+
+def is_video(name: str) -> bool:
+    return os.path.splitext(name)[1].lower() in VIDEO_EXTENSIONS
 
 
 def walk_images(root: str | Path) -> Iterator[FileEntry]:
@@ -70,3 +99,57 @@ def count_images(root: str | Path) -> int:
     for _ in walk_images(root):
         total += 1
     return total
+
+
+def _entry_for(dirpath: str, filename: str) -> FileEntry | None:
+    full = os.path.join(dirpath, filename)
+    try:
+        st = os.stat(full)
+    except OSError:
+        # File vanished, locked, or on an unplugged drive — skip it.
+        return None
+    return FileEntry(
+        path=full,
+        name=filename,
+        size_bytes=st.st_size,
+        modified=st.st_mtime,
+        ext=os.path.splitext(filename)[1].lower(),
+    )
+
+
+def walk_videos(root: str | Path, include_subfolders: bool = False) -> Iterator[FileEntry]:
+    """Yield a :class:`FileEntry` for every supported video under ``root``.
+
+    ``include_subfolders`` controls recursion: when ``False`` (the default) only
+    the chosen folder itself is scanned — matching the UI's opt-in checkbox, so
+    the app never silently sweeps an entire drive.
+    """
+
+    root = os.fspath(root)
+    if not include_subfolders:
+        try:
+            with os.scandir(root) as it:
+                for entry in it:
+                    try:
+                        if not entry.is_file():
+                            continue
+                    except OSError:
+                        continue
+                    if not is_video(entry.name):
+                        continue
+                    fe = _entry_for(root, entry.name)
+                    if fe is not None:
+                        yield fe
+        except OSError:
+            return
+        return
+
+    for dirpath, dirnames, filenames in os.walk(root, onerror=lambda _e: None):
+        # Skip hidden/system folders quietly (e.g. $RECYCLE.BIN, .thumbnails).
+        dirnames[:] = [d for d in dirnames if not d.startswith(".") and not d.startswith("$")]
+        for filename in filenames:
+            if not is_video(filename):
+                continue
+            fe = _entry_for(dirpath, filename)
+            if fe is not None:
+                yield fe
