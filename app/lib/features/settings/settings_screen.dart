@@ -309,6 +309,15 @@ class _AboutCard extends StatelessWidget {
                 const PillBadge(
                     text: 'HEIC support not installed',
                     color: AppColors.warning),
+              if (engine.recycleBinSupported)
+                const PillBadge(
+                    text: 'Recycle Bin ready',
+                    color: AppColors.success,
+                    icon: Icons.check_circle)
+              else
+                const PillBadge(
+                    text: 'Recycle Bin unavailable — using app Recovery Bin',
+                    color: AppColors.warning),
             ],
           ),
           const SizedBox(height: 14),

@@ -82,6 +82,7 @@ class RecoveryManager:
         succeeded: list[str] = []
         failed: list[dict] = []
         freed = 0
+        destinations: set[str] = set()  # which bins were actually used
 
         with self._lock:
             for path in paths:
@@ -90,7 +91,7 @@ class RecoveryManager:
                 except OSError:
                     size = 0
                 try:
-                    stored = self._delete_one(path, mode, batch_id)
+                    stored, actual_mode = self._delete_one(path, mode, batch_id)
                 except FileNotFoundError:
                     failed.append({"path": path, "reason": "File no longer exists"})
                     continue
@@ -103,12 +104,15 @@ class RecoveryManager:
 
                 freed += size
                 succeeded.append(path)
-                if mode != DeleteMode.PERMANENT:
+                destinations.add(actual_mode)
+                if actual_mode != DeleteMode.PERMANENT.value:
+                    # Record for restore. Recycle-Bin items have no stored copy of
+                    # our own (Windows owns them) but are still listed for clarity.
                     item = RecoveryItem(
                         id=uuid.uuid4().hex,
                         original_path=path,
                         stored_path=stored,
-                        mode=mode.value,
+                        mode=actual_mode,
                         size_bytes=size,
                         deleted_at=now,
                         batch_id=batch_id,
@@ -121,27 +125,47 @@ class RecoveryManager:
             "deleted": succeeded,
             "failed": failed,
             "freedBytes": freed,
+            # The truth about where files actually landed, so the UI never lies.
+            "destinations": sorted(destinations),
+            "recycleBinSupported": _HAVE_SEND2TRASH,
         }
 
-    def _delete_one(self, path: str, mode: DeleteMode, batch_id: str) -> str | None:
+    def _delete_one(
+        self, path: str, mode: DeleteMode, batch_id: str
+    ) -> tuple[str | None, str]:
+        """Delete one file. Returns (stored_path_or_None, actual_mode_used).
+
+        For Recycle-Bin mode we try ``send2trash``; if it is unavailable *or
+        fails at runtime*, we fall back to moving the file into the app Recovery
+        Bin so the delete still succeeds and stays recoverable — and we report
+        the destination that was actually used.
+        """
+
         if not os.path.exists(path):
             raise FileNotFoundError(path)
 
         if mode == DeleteMode.PERMANENT:
             os.remove(path)
-            return None
+            return None, DeleteMode.PERMANENT.value
 
         if mode == DeleteMode.RECYCLE_BIN and _HAVE_SEND2TRASH:
-            send2trash(os.path.abspath(path))
-            return None  # lives in the OS Recycle Bin now; we can't restore it ourselves
+            try:
+                send2trash(os.path.abspath(path))
+                return None, DeleteMode.RECYCLE_BIN.value
+            except Exception as exc:  # noqa: BLE001 - fall back, never lose the file
+                log.warning(
+                    "Recycle Bin unavailable for %s (%s); using app Recovery Bin",
+                    path,
+                    exc,
+                )
 
-        # Recovery Bin (also the fallback when send2trash is unavailable): move
-        # the file into our managed folder under a collision-proof name.
+        # Recovery Bin (explicit choice, or fallback): move into our managed
+        # folder under a collision-proof name.
         dest_dir = self._bin_dir / batch_id
         dest_dir.mkdir(parents=True, exist_ok=True)
         dest = dest_dir / f"{uuid.uuid4().hex}_{os.path.basename(path)}"
         shutil.move(path, dest)
-        return str(dest)
+        return str(dest), DeleteMode.RECOVERY_BIN.value
 
     # ---- restore -----------------------------------------------------------
     def list_items(self) -> list[dict]:

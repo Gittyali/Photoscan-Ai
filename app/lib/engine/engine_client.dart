@@ -40,6 +40,7 @@ class EngineClient {
   bool _initialized = false;
   bool heicSupported = false;
   bool acceleratedBlur = false;
+  bool recycleBinSupported = false;
 
   // Diagnostics captured to explain a failed/crashed engine to the user.
   final List<String> _stderrTail = [];
@@ -155,8 +156,10 @@ class EngineClient {
           .timeout(const Duration(seconds: 20));
       heicSupported = result['heicSupported'] as bool? ?? false;
       acceleratedBlur = result['acceleratedBlur'] as bool? ?? false;
+      recycleBinSupported = result['recycleBinSupported'] as bool? ?? false;
       _initialized = true;
-      _log('init ok (heic=$heicSupported, cv2=$acceleratedBlur)');
+      _log('init ok (heic=$heicSupported, cv2=$acceleratedBlur, '
+          'recycleBin=$recycleBinSupported)');
     } on TimeoutException {
       _process?.kill();
       throw EngineException(

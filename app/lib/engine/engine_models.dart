@@ -232,12 +232,31 @@ class DeleteReport {
   final int freedBytes;
   final List<Map<String, dynamic>> failed;
 
+  /// Where files actually landed: any of 'recycle_bin', 'recovery_bin',
+  /// 'permanent'. May contain more than one if a fallback occurred.
+  final List<String> destinations;
+
   const DeleteReport({
     required this.deleted,
     required this.refusedProtected,
     required this.freedBytes,
     required this.failed,
+    required this.destinations,
   });
+
+  bool get wentToRecycleBin => destinations.contains('recycle_bin');
+  bool get wentToRecoveryBin => destinations.contains('recovery_bin');
+
+  /// Plain-language description of the true destination.
+  String get destinationLabel {
+    final toRecycle = wentToRecycleBin;
+    final toRecovery = wentToRecoveryBin;
+    if (destinations.contains('permanent')) return 'deleted permanently';
+    if (toRecycle && toRecovery) return 'the Recycle Bin and app Recovery Bin';
+    if (toRecycle) return 'the Windows Recycle Bin';
+    if (toRecovery) return 'the app Recovery Bin';
+    return 'the bin';
+  }
 
   factory DeleteReport.fromJson(Map<String, dynamic> j) => DeleteReport(
         deleted: (j['deleted'] as List? ?? []).cast<String>(),
@@ -246,5 +265,6 @@ class DeleteReport {
         failed: (j['failed'] as List? ?? [])
             .map((e) => (e as Map).cast<String, dynamic>())
             .toList(),
+        destinations: (j['destinations'] as List? ?? []).cast<String>(),
       );
 }

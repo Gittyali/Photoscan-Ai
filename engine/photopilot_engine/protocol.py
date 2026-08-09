@@ -119,6 +119,7 @@ class EngineServer:
         self._thumbs = ThumbnailCache(data_dir)
         from .imageio import HEIC_SUPPORTED
         from .blur import _HAVE_CV2
+        from .recovery import _HAVE_SEND2TRASH
 
         self._reply(
             req_id,
@@ -126,6 +127,7 @@ class EngineServer:
                 "version": __version__,
                 "heicSupported": HEIC_SUPPORTED,
                 "acceleratedBlur": _HAVE_CV2,
+                "recycleBinSupported": _HAVE_SEND2TRASH,
             },
         )
 

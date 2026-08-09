@@ -72,18 +72,15 @@ Future<void> performDelete(
     final report = await engine.delete(paths, mode);
     ref.read(scanControllerProvider.notifier).applyDeletion(report.deleted);
 
-    final where = switch (mode) {
-      DeleteMode.recycleBin => 'Recycle Bin',
-      DeleteMode.recoveryBin => 'Recovery Bin',
-      DeleteMode.permanent => 'deleted permanently',
-    };
     final n = report.deleted.length;
     final freed = Formatters.bytes(report.freedBytes);
 
+    // Report the destination the engine ACTUALLY used (not just what was asked),
+    // so the message is always truthful even if a fallback occurred.
     final parts = <String>[
       mode == DeleteMode.permanent
           ? 'Permanently deleted $n $noun'
-          : 'Moved $n $noun to $where',
+          : 'Moved $n $noun to ${report.destinationLabel}',
       if (report.freedBytes > 0) 'freed $freed',
     ];
     if (report.refusedProtected.isNotEmpty) {
