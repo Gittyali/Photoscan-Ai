@@ -3,22 +3,31 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/constants/app_constants.dart';
 import '../core/theme/app_colors.dart';
+import '../core/widgets/mode_switch.dart';
 import '../core/widgets/window_scaffold.dart';
 import '../state/app_providers.dart';
+import '../state/video_providers.dart';
 import 'common/theme_toggle.dart';
 import 'home/home_screen.dart';
+import 'video/video_home_screen.dart';
 
 /// Boots the engine before showing the app: splash while starting, a friendly
-/// retry screen on failure, and the home screen once ready.
+/// retry screen on failure, and the two-area shell (Photo / Video) once ready.
 class RootGate extends ConsumerWidget {
   const RootGate({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final engineAsync = ref.watch(engineStartProvider);
+    final ready = engineAsync.hasValue && !engineAsync.hasError;
 
     return WindowScaffold(
-      actions: const [ThemeToggleButton()],
+      // The mode switch only makes sense once the engine (and its two areas)
+      // are ready; during splash/error we just show the theme toggle.
+      actions: [
+        if (ready) const ModeSwitch(),
+        const ThemeToggleButton(),
+      ],
       child: engineAsync.when(
         loading: () => const _Splash(),
         error: (err, _) => _EngineError(
@@ -27,15 +36,40 @@ class RootGate extends ConsumerWidget {
           // is disposed and a fresh one is spawned.
           onRetry: () => ref.invalidate(engineProvider),
         ),
-        // A nested Navigator keeps the custom title bar visible across all
-        // in-app navigation (pushed routes fill only the content area).
-        data: (_) => Navigator(
+        data: (_) => const _AppShell(),
+      ),
+    );
+  }
+}
+
+/// Two independent nested Navigators kept alive side by side, so each area keeps
+/// its own back-stack and scroll state as the user flips between Photo and
+/// Video. A nested Navigator also keeps the custom title bar visible across
+/// in-app navigation (pushed routes fill only the content area).
+class _AppShell extends ConsumerWidget {
+  const _AppShell();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final mode = ref.watch(appModeProvider);
+    return IndexedStack(
+      index: mode == AppMode.photo ? 0 : 1,
+      children: [
+        Navigator(
+          key: const ValueKey('photo-navigator'),
           onGenerateRoute: (settings) => MaterialPageRoute(
             settings: settings,
             builder: (_) => const HomeScreen(),
           ),
         ),
-      ),
+        Navigator(
+          key: const ValueKey('video-navigator'),
+          onGenerateRoute: (settings) => MaterialPageRoute(
+            settings: settings,
+            builder: (_) => const VideoHomeScreen(),
+          ),
+        ),
+      ],
     );
   }
 }
