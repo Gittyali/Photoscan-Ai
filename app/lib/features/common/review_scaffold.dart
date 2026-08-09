@@ -118,10 +118,12 @@ class _Footer extends StatelessWidget {
             style: theme.textTheme.bodyLarge,
           ),
           const Spacer(),
+          // Always tappable: when nothing is selected the handler shows a hint
+          // rather than silently doing nothing.
           FilledButton.icon(
-            onPressed: has ? onDelete : null,
+            onPressed: onDelete,
             style: FilledButton.styleFrom(
-              backgroundColor: has ? AppColors.danger : null,
+              backgroundColor: has ? AppColors.danger : AppColors.danger.withValues(alpha: 0.55),
             ),
             icon: const Icon(Icons.delete_outline, size: 18),
             label: const Text('Delete Selected'),

@@ -279,8 +279,9 @@ class EngineClient {
 
   Future<DeleteReport> delete(List<String> paths, DeleteMode mode) async {
     _ensureReady();
-    final result =
-        await _send('delete', {'paths': paths, 'mode': mode.wire});
+    // Guard against a stuck engine so the UI can never hang silently.
+    final result = await _send('delete', {'paths': paths, 'mode': mode.wire})
+        .timeout(const Duration(seconds: 45));
     return DeleteReport.fromJson((result as Map).cast<String, dynamic>());
   }
 

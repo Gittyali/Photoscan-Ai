@@ -35,6 +35,8 @@ class SelectablePhotoTile extends ConsumerWidget {
     final bool selectable = !protectedPhoto;
 
     return GestureDetector(
+      // Opaque so the entire tile area registers taps, not just opaque children.
+      behavior: HitTestBehavior.opaque,
       onTap: selectable ? () => onSelectedChanged(!selected) : null,
       child: AnimatedContainer(
         duration: AppConstants.fastAnim,

@@ -17,10 +17,56 @@ Future<void> performDelete(
   List<String> paths, {
   String noun = 'photos',
 }) async {
-  if (paths.isEmpty) return;
   final messenger = ScaffoldMessenger.of(context);
-  final engine = ref.read(engineProvider);
+
+  // Nothing selected → tell the user instead of doing nothing silently.
+  if (paths.isEmpty) {
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text(
+            'Select the photos you want to remove first — or tap “Select all”.'),
+      ),
+    );
+    return;
+  }
+
   final mode = ref.read(settingsProvider).deleteMode;
+  final destination = switch (mode) {
+    DeleteMode.recycleBin => 'Recycle Bin',
+    DeleteMode.recoveryBin => 'Recovery Bin',
+    DeleteMode.permanent => 'permanently',
+  };
+
+  // Confirm — this also guarantees a visible reaction to the click.
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (dialogCtx) => AlertDialog(
+      title: Text('Delete ${paths.length} $noun?'),
+      content: Text(
+        mode == DeleteMode.permanent
+            ? 'These will be permanently deleted. This cannot be undone.'
+            : 'These will be moved to the $destination. You can restore them '
+                'anytime from the Recovery Bin.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialogCtx, false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+          onPressed: () => Navigator.pop(dialogCtx, true),
+          child: Text(mode == DeleteMode.permanent
+              ? 'Delete permanently'
+              : 'Delete'),
+        ),
+      ],
+    ),
+  );
+  if (confirmed != true) return;
+
+  final engine = ref.read(engineProvider);
 
   try {
     final report = await engine.delete(paths, mode);
