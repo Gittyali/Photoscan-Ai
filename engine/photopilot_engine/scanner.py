@@ -101,36 +101,6 @@ def count_images(root: str | Path) -> int:
     return total
 
 
-def _is_reparse_point(path: str) -> bool:
-    """True for a Windows junction / symlink reparse point.
-
-    ``os.walk`` can otherwise traverse directory junctions and loop forever
-    (e.g. legacy ``Application Data`` junctions), making a scan appear frozen.
-    """
-
-    try:
-        attrs = os.stat(path, follow_symlinks=False).st_file_attributes  # type: ignore[attr-defined]
-        return bool(attrs & 0x400)  # FILE_ATTRIBUTE_REPARSE_POINT
-    except (OSError, AttributeError):
-        return False
-
-
-def _entry_for(dirpath: str, filename: str) -> FileEntry | None:
-    full = os.path.join(dirpath, filename)
-    try:
-        st = os.stat(full)
-    except OSError:
-        # File vanished, locked, or on an unplugged drive — skip it.
-        return None
-    return FileEntry(
-        path=full,
-        name=filename,
-        size_bytes=st.st_size,
-        modified=st.st_mtime,
-        ext=os.path.splitext(filename)[1].lower(),
-    )
-
-
 def walk_videos(
     root: str | Path,
     include_subfolders: bool = False,
@@ -150,50 +120,67 @@ def walk_videos(
 
     root = os.fspath(root)
     found = 0
-
-    if not include_subfolders:
-        seen = 0
-        try:
-            with os.scandir(root) as it:
-                for entry in it:
-                    seen += 1
-                    try:
-                        if not entry.is_file():
-                            continue
-                    except OSError:
-                        continue
-                    if is_video(entry.name):
-                        fe = _entry_for(root, entry.name)
-                        if fe is not None:
-                            found += 1
-                            yield fe
-                    if on_scan and seen % 200 == 0 and on_scan(1, found):
-                        return
-        except OSError:
-            return
-        if on_scan:
-            on_scan(1, found)
-        return
-
     folders = 0
-    for dirpath, dirnames, filenames in os.walk(root, onerror=lambda _e: None):
+    seen_since_emit = 0
+
+    # Iterative DFS over os.scandir. Crucially we read each file's size/mtime from
+    # the DirEntry returned by the directory scan (``entry.stat()``), which on
+    # Windows reuses the metadata already delivered by the enumeration — no extra
+    # per-file syscall. The old per-file ``os.stat`` is what made a big or
+    # cloud-synced folder crawl (or stall on a single "online-only" file).
+    stack = [root]
+    while stack:
+        current = stack.pop()
         folders += 1
-        # Skip hidden/system folders quietly (e.g. $RECYCLE.BIN, .thumbnails) and
-        # never descend into reparse points (junctions), which can loop forever.
-        dirnames[:] = [
-            d
-            for d in dirnames
-            if not d.startswith(".")
-            and not d.startswith("$")
-            and not _is_reparse_point(os.path.join(dirpath, d))
-        ]
-        for filename in filenames:
-            if not is_video(filename):
-                continue
-            fe = _entry_for(dirpath, filename)
-            if fe is not None:
+        try:
+            it = os.scandir(current)
+        except OSError:
+            continue
+        with it:
+            for entry in it:
+                seen_since_emit += 1
+                # Directory? Recurse only when asked, skipping hidden/system and
+                # reparse points (junctions) so we never loop or descend surprises.
+                try:
+                    is_dir = entry.is_dir(follow_symlinks=False)
+                except OSError:
+                    is_dir = False
+                if is_dir:
+                    if include_subfolders and not (
+                        entry.name.startswith(".") or entry.name.startswith("$")
+                    ):
+                        try:
+                            attrs = entry.stat(follow_symlinks=False).st_file_attributes  # type: ignore[attr-defined]
+                            is_reparse = bool(attrs & 0x400)
+                        except (OSError, AttributeError):
+                            is_reparse = False
+                        if not is_reparse:
+                            stack.append(entry.path)
+                    continue
+
+                if not is_video(entry.name):
+                    if on_scan and seen_since_emit >= 200:
+                        seen_since_emit = 0
+                        if on_scan(folders, found):
+                            return
+                    continue
+
+                try:
+                    st = entry.stat(follow_symlinks=False)
+                    fe = FileEntry(
+                        path=entry.path,
+                        name=entry.name,
+                        size_bytes=st.st_size,
+                        modified=st.st_mtime,
+                        ext=os.path.splitext(entry.name)[1].lower(),
+                    )
+                except OSError:
+                    continue
                 found += 1
                 yield fe
-        # Report progress once per directory and allow cancellation between them.
+                if on_scan and seen_since_emit >= 200:
+                    seen_since_emit = 0
+                    if on_scan(folders, found):
+                        return
         if on_scan and on_scan(folders, found):
             return
