@@ -94,7 +94,10 @@ Future<void> performDelete(
     messenger.showSnackBar(
       SnackBar(
         content: Text(parts.join(' • ')),
-        duration: const Duration(seconds: 6),
+        duration: const Duration(seconds: 4),
+        // A close (✕) button so the message can be dismissed instantly and
+        // never blocks the Delete button underneath it.
+        showCloseIcon: true,
         action: mode == DeleteMode.permanent
             ? null
             : SnackBarAction(
@@ -123,6 +126,17 @@ Future<void> _undo(ScaffoldMessengerState messenger, EngineClient engine) async 
   } catch (e) {
     messenger.showSnackBar(SnackBar(content: Text("Couldn't undo: $e")));
   }
+}
+
+/// Fast single-photo delete for the full-screen viewer: no confirmation dialog
+/// (the file goes to the Recycle Bin and stays recoverable), so the user can
+/// blitz through photos deleting with the keyboard. Returns true on success.
+Future<bool> quickDelete(WidgetRef ref, String path) async {
+  final engine = ref.read(engineProvider);
+  final mode = ref.read(settingsProvider).deleteMode;
+  final report = await engine.delete([path], mode);
+  ref.read(scanControllerProvider.notifier).applyDeletion(report.deleted);
+  return report.deleted.isNotEmpty;
 }
 
 /// Toggle a photo's protected flag both in the engine and in the current view.

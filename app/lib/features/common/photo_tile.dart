@@ -8,23 +8,25 @@ import '../../core/utils/formatters.dart';
 import '../../core/widgets/thumbnail_image.dart';
 import '../../engine/engine_models.dart';
 import 'delete_actions.dart';
-import 'photo_viewer.dart';
 
 /// A selectable photo card used across all review screens.
 ///
-/// Tapping toggles selection; a magnify button opens a zoomable preview; a
-/// shield button protects/unprotects. Protected photos can never be selected.
+/// Single click selects (the host screen applies Ctrl/Shift modifiers);
+/// double-click or the magnify button opens the full-screen gallery; the shield
+/// button protects/unprotects. Protected photos can never be selected.
 class SelectablePhotoTile extends ConsumerWidget {
   final Photo photo;
   final bool selected;
   final bool recommendedKeep;
-  final ValueChanged<bool> onSelectedChanged;
+  final VoidCallback onTap;
+  final VoidCallback onOpen;
 
   const SelectablePhotoTile({
     super.key,
     required this.photo,
     required this.selected,
-    required this.onSelectedChanged,
+    required this.onTap,
+    required this.onOpen,
     this.recommendedKeep = false,
   });
 
@@ -35,9 +37,9 @@ class SelectablePhotoTile extends ConsumerWidget {
     final bool selectable = !protectedPhoto;
 
     return GestureDetector(
-      // Opaque so the entire tile area registers taps, not just opaque children.
       behavior: HitTestBehavior.opaque,
-      onTap: selectable ? () => onSelectedChanged(!selected) : null,
+      onTap: selectable ? onTap : null,
+      onDoubleTap: onOpen,
       child: AnimatedContainer(
         duration: AppConstants.fastAnim,
         decoration: BoxDecoration(
@@ -56,22 +58,18 @@ class SelectablePhotoTile extends ConsumerWidget {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    _Thumb(path: photo.path),
+                    ThumbnailImage(path: photo.path, size: 320),
                     if (selected)
                       Container(color: AppColors.accent.withValues(alpha: 0.18)),
-                    // Selection checkbox.
                     Positioned(
                       top: 8,
                       left: 8,
                       child: _CheckDot(
                         selected: selected,
                         disabled: !selectable,
-                        onTap: selectable
-                            ? () => onSelectedChanged(!selected)
-                            : null,
+                        onTap: selectable ? onTap : null,
                       ),
                     ),
-                    // Action buttons.
                     Positioned(
                       top: 6,
                       right: 6,
@@ -79,8 +77,8 @@ class SelectablePhotoTile extends ConsumerWidget {
                         children: [
                           _MiniButton(
                             icon: Icons.zoom_in,
-                            tooltip: 'Preview',
-                            onTap: () => showPhotoViewer(context, photo),
+                            tooltip: 'Open (double-click)',
+                            onTap: onOpen,
                           ),
                           const SizedBox(width: 4),
                           _MiniButton(
@@ -88,7 +86,7 @@ class SelectablePhotoTile extends ConsumerWidget {
                                 ? Icons.shield
                                 : Icons.shield_outlined,
                             tooltip: protectedPhoto
-                                ? 'Protected — tap to unprotect'
+                                ? 'Protected — click to unprotect'
                                 : 'Protect this photo',
                             active: protectedPhoto,
                             onTap: () =>
@@ -97,7 +95,6 @@ class SelectablePhotoTile extends ConsumerWidget {
                         ],
                       ),
                     ),
-                    // Badges.
                     Positioned(
                       bottom: 6,
                       left: 6,
@@ -119,7 +116,6 @@ class SelectablePhotoTile extends ConsumerWidget {
                   ],
                 ),
               ),
-              // Caption.
               Container(
                 color: theme.colorScheme.surface,
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -146,56 +142,6 @@ class SelectablePhotoTile extends ConsumerWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _Thumb extends StatelessWidget {
-  final String path;
-  const _Thumb({required this.path});
-
-  @override
-  Widget build(BuildContext context) => ThumbnailImage(path: path, size: 320);
-}
-
-/// A responsive, non-scrolling grid of selectable photo tiles. Meant to sit
-/// inside an outer scroll view (per group or per screen).
-class PhotoGrid extends StatelessWidget {
-  final List<Photo> photos;
-  final Set<String> selected;
-  final String? keepPath;
-  final void Function(String path, bool selected) onToggle;
-
-  const PhotoGrid({
-    super.key,
-    required this.photos,
-    required this.selected,
-    required this.onToggle,
-    this.keepPath,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      padding: EdgeInsets.zero,
-      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-        maxCrossAxisExtent: 210,
-        mainAxisSpacing: 14,
-        crossAxisSpacing: 14,
-        childAspectRatio: 0.80,
-      ),
-      itemCount: photos.length,
-      itemBuilder: (context, i) {
-        final photo = photos[i];
-        return SelectablePhotoTile(
-          photo: photo,
-          selected: selected.contains(photo.path),
-          recommendedKeep: keepPath != null && photo.path == keepPath,
-          onSelectedChanged: (v) => onToggle(photo.path, v),
-        );
-      },
     );
   }
 }
@@ -300,6 +246,52 @@ class _Tag extends StatelessWidget {
                   fontWeight: FontWeight.w600)),
         ],
       ),
+    );
+  }
+}
+
+/// A responsive, non-scrolling grid of selectable photo tiles. Meant to sit
+/// inside an outer scroll view. Selection and opening are delegated to the host
+/// screen (which applies keyboard modifiers and owns the gallery list).
+class PhotoGrid extends StatelessWidget {
+  final List<Photo> photos;
+  final Set<String> selected;
+  final String? keepPath;
+  final void Function(String path) onTap;
+  final void Function(String path) onOpen;
+
+  const PhotoGrid({
+    super.key,
+    required this.photos,
+    required this.selected,
+    required this.onTap,
+    required this.onOpen,
+    this.keepPath,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      padding: EdgeInsets.zero,
+      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+        maxCrossAxisExtent: 210,
+        mainAxisSpacing: 14,
+        crossAxisSpacing: 14,
+        childAspectRatio: 0.80,
+      ),
+      itemCount: photos.length,
+      itemBuilder: (context, i) {
+        final photo = photos[i];
+        return SelectablePhotoTile(
+          photo: photo,
+          selected: selected.contains(photo.path),
+          recommendedKeep: keepPath != null && photo.path == keepPath,
+          onTap: () => onTap(photo.path),
+          onOpen: () => onOpen(photo.path),
+        );
+      },
     );
   }
 }
