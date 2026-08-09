@@ -227,6 +227,7 @@ class VideoScanProgress {
   final int blurryFound;
   final int found; // videos discovered so far during indexing
   final int scanned; // folders scanned so far during indexing
+  final int items; // total entries examined so far during indexing
 
   const VideoScanProgress({
     required this.phase,
@@ -239,6 +240,7 @@ class VideoScanProgress {
     this.blurryFound = 0,
     this.found = 0,
     this.scanned = 0,
+    this.items = 0,
   });
 
   double get fraction => total > 0 ? (processed / total).clamp(0, 1) : 0;
@@ -271,5 +273,6 @@ class VideoScanProgress {
         blurryFound: (j['blurryFound'] as num?)?.toInt() ?? 0,
         found: (j['found'] as num?)?.toInt() ?? 0,
         scanned: (j['scanned'] as num?)?.toInt() ?? 0,
+        items: (j['items'] as num?)?.toInt() ?? 0,
       );
 }

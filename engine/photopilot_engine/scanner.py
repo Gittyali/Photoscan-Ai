@@ -121,7 +121,12 @@ def walk_videos(
     root = os.fspath(root)
     found = 0
     folders = 0
-    seen_since_emit = 0
+    items = 0
+    since_emit = 0
+
+    def tick() -> bool:
+        """Report progress and check for cancellation."""
+        return bool(on_scan and on_scan(folders, found, items))
 
     # Iterative DFS over os.scandir. Crucially we read each file's size/mtime from
     # the DirEntry returned by the directory scan (``entry.stat()``), which on
@@ -132,13 +137,18 @@ def walk_videos(
     while stack:
         current = stack.pop()
         folders += 1
+        # Emit as soon as we open each folder, so the UI shows movement even
+        # while a single huge directory is still being enumerated.
+        if tick():
+            return
         try:
             it = os.scandir(current)
         except OSError:
             continue
         with it:
             for entry in it:
-                seen_since_emit += 1
+                items += 1
+                since_emit += 1
                 # Directory? Recurse only when asked, skipping hidden/system and
                 # reparse points (junctions) so we never loop or descend surprises.
                 try:
@@ -156,31 +166,24 @@ def walk_videos(
                             is_reparse = False
                         if not is_reparse:
                             stack.append(entry.path)
-                    continue
-
-                if not is_video(entry.name):
-                    if on_scan and seen_since_emit >= 200:
-                        seen_since_emit = 0
-                        if on_scan(folders, found):
-                            return
-                    continue
-
-                try:
-                    st = entry.stat(follow_symlinks=False)
-                    fe = FileEntry(
-                        path=entry.path,
-                        name=entry.name,
-                        size_bytes=st.st_size,
-                        modified=st.st_mtime,
-                        ext=os.path.splitext(entry.name)[1].lower(),
-                    )
-                except OSError:
-                    continue
-                found += 1
-                yield fe
-                if on_scan and seen_since_emit >= 200:
-                    seen_since_emit = 0
-                    if on_scan(folders, found):
+                elif is_video(entry.name):
+                    try:
+                        st = entry.stat(follow_symlinks=False)
+                        found += 1
+                        yield FileEntry(
+                            path=entry.path,
+                            name=entry.name,
+                            size_bytes=st.st_size,
+                            modified=st.st_mtime,
+                            ext=os.path.splitext(entry.name)[1].lower(),
+                        )
+                    except OSError:
+                        pass
+                # Frequent, item-level progress so a slow/huge folder never looks
+                # frozen (and stays cancellable throughout).
+                if since_emit >= 25:
+                    since_emit = 0
+                    if tick():
                         return
-        if on_scan and on_scan(folders, found):
+        if tick():
             return

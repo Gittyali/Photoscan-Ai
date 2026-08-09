@@ -136,26 +136,37 @@ def run_video_scan(
     """Execute a full video scan. Returns ``None`` if cancelled before finishing."""
 
     start = time.time()
-    on_progress({"phase": "indexing", "message": "Finding videos…", "found": 0, "scanned": 0})
+    log.info(
+        "Video indexing started: root=%r include_subfolders=%s",
+        root, options.include_subfolders,
+    )
+    on_progress({"phase": "indexing", "message": "Finding videos…",
+                 "found": 0, "scanned": 0, "items": 0})
 
     # Stream the walk so indexing never looks frozen — even when a huge folder
     # tree (e.g. a whole data drive) has long stretches of non-video files before
-    # any video is found. Progress is reported per folder scanned, throttled in
-    # time, and stays cancellable throughout.
+    # any video is found. Progress is reported frequently (item level), throttled
+    # in time, stays cancellable throughout, and is logged for diagnosis.
     last_emit = [0.0]
+    last_log = [0.0]
 
-    def on_scan(folders: int, found: int) -> bool:
+    def on_scan(folders: int, found: int, items: int) -> bool:
         if is_cancelled():
             return True
         now = time.time()
-        if now - last_emit[0] >= 0.3:
+        if now - last_emit[0] >= 0.25:
             last_emit[0] = now
             on_progress({
                 "phase": "indexing",
                 "found": found,
                 "scanned": folders,
-                "message": f"Scanning folders… {found} videos found so far",
+                "items": items,
+                "message": f"Scanning… {items} items checked • {found} videos found",
             })
+        if now - last_log[0] >= 2.0:
+            last_log[0] = now
+            log.info("Video indexing progress: %d folders, %d items, %d videos",
+                     folders, items, found)
         return False
 
     files = list(
@@ -169,6 +180,7 @@ def run_video_scan(
         return None
     total = len(files)
     total_bytes = sum(f.size_bytes for f in files)
+    log.info("Video indexing done: %d videos found in %.1fs", total, time.time() - start)
 
     if total == 0:
         return VideoScanResult(root=root, total_videos=0, total_bytes=0)
