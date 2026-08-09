@@ -137,12 +137,104 @@ class SettingsScreen extends ConsumerWidget {
                       ),
                     ),
                     const SizedBox(height: 16),
+                    _Group(
+                      title: 'Video Scan',
+                      child: _VideoSettings(
+                        settings: settings,
+                        controller: controller,
+                        engine: engine,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
                     _AboutCard(engine: engine),
                   ],
                 ),
               ),
             ),
           ),
+        ),
+      ],
+    );
+  }
+}
+
+class _VideoSettings extends StatelessWidget {
+  final AppSettings settings;
+  final SettingsController controller;
+  final EngineClient engine;
+
+  const _VideoSettings({
+    required this.settings,
+    required this.controller,
+    required this.engine,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      children: [
+        _SwitchTile(
+          title: 'Include subfolders by default',
+          value: settings.includeSubfolders,
+          onChanged: controller.setIncludeSubfolders,
+        ),
+        const SizedBox(height: 8),
+        _SegmentedRow<VideoThumbSize>(
+          label: 'Thumbnail size',
+          value: settings.videoThumbSize,
+          options: {for (final s in VideoThumbSize.values) s: s.label},
+          onChanged: controller.setVideoThumbSize,
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+                child: Text('Preview volume', style: theme.textTheme.bodyLarge)),
+            Icon(settings.previewVolume == 0 ? Icons.volume_off : Icons.volume_up,
+                size: 18, color: theme.iconTheme.color),
+            SizedBox(
+              width: 160,
+              child: Slider(
+                value: settings.previewVolume,
+                onChanged: controller.setPreviewVolume,
+              ),
+            ),
+          ],
+        ),
+        const Divider(height: 20),
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('VideoScan cache', style: theme.textTheme.bodyLarge),
+                  Text(
+                    'Stored previews & analysis so rescans are instant. Clearing '
+                    'is safe — it only removes cached data.',
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            OutlinedButton.icon(
+              onPressed: () async {
+                final messenger = ScaffoldMessenger.of(context);
+                try {
+                  final n = await engine.clearVideoCache();
+                  messenger.showSnackBar(SnackBar(
+                      content: Text('Cleared VideoScan cache ($n entries).')));
+                } catch (e) {
+                  messenger.showSnackBar(
+                      SnackBar(content: Text("Couldn't clear cache: $e")));
+                }
+              },
+              icon: const Icon(Icons.cleaning_services_outlined, size: 18),
+              label: const Text('Clear cache'),
+            ),
+          ],
         ),
       ],
     );
