@@ -131,34 +131,53 @@ def _entry_for(dirpath: str, filename: str) -> FileEntry | None:
     )
 
 
-def walk_videos(root: str | Path, include_subfolders: bool = False) -> Iterator[FileEntry]:
+def walk_videos(
+    root: str | Path,
+    include_subfolders: bool = False,
+    on_scan=None,
+) -> Iterator[FileEntry]:
     """Yield a :class:`FileEntry` for every supported video under ``root``.
 
     ``include_subfolders`` controls recursion: when ``False`` (the default) only
     the chosen folder itself is scanned — matching the UI's opt-in checkbox, so
     the app never silently sweeps an entire drive.
+
+    ``on_scan(folders_scanned, videos_found)`` is called periodically **while
+    walking** — even across long stretches of non-video files — so the UI shows
+    live progress instead of a frozen "0". If it returns ``True`` the walk stops
+    (used to make indexing cancellable before any video is found).
     """
 
     root = os.fspath(root)
+    found = 0
+
     if not include_subfolders:
+        seen = 0
         try:
             with os.scandir(root) as it:
                 for entry in it:
+                    seen += 1
                     try:
                         if not entry.is_file():
                             continue
                     except OSError:
                         continue
-                    if not is_video(entry.name):
-                        continue
-                    fe = _entry_for(root, entry.name)
-                    if fe is not None:
-                        yield fe
+                    if is_video(entry.name):
+                        fe = _entry_for(root, entry.name)
+                        if fe is not None:
+                            found += 1
+                            yield fe
+                    if on_scan and seen % 200 == 0 and on_scan(1, found):
+                        return
         except OSError:
             return
+        if on_scan:
+            on_scan(1, found)
         return
 
+    folders = 0
     for dirpath, dirnames, filenames in os.walk(root, onerror=lambda _e: None):
+        folders += 1
         # Skip hidden/system folders quietly (e.g. $RECYCLE.BIN, .thumbnails) and
         # never descend into reparse points (junctions), which can loop forever.
         dirnames[:] = [
@@ -173,4 +192,8 @@ def walk_videos(root: str | Path, include_subfolders: bool = False) -> Iterator[
                 continue
             fe = _entry_for(dirpath, filename)
             if fe is not None:
+                found += 1
                 yield fe
+        # Report progress once per directory and allow cancellation between them.
+        if on_scan and on_scan(folders, found):
+            return

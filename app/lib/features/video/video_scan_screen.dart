@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/constants/build_info.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/formatters.dart';
 import '../../engine/video_models.dart';
@@ -88,12 +89,21 @@ class VideoScanScreen extends ConsumerWidget {
               Text(
                 determinate
                     ? '${Formatters.count(progress.processed)} of ${Formatters.count(progress.total)} videos • ${Formatters.remaining(progress.remainingSeconds)}'
-                    : progress.phase == 'indexing' && progress.found > 0
-                        ? '${Formatters.count(progress.found)} videos found so far…'
+                    : progress.phase == 'indexing' && progress.scanned > 0
+                        ? '${Formatters.count(progress.found)} videos found • ${Formatters.count(progress.scanned)} folders scanned'
                         : 'Your originals stay untouched.',
                 style: theme.textTheme.bodyMedium,
                 textAlign: TextAlign.center,
               ),
+              if (progress.phase == 'indexing' && progress.scanned > 500) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'This looks like a very large folder tree. If your videos are '
+                  'in one place, turn off "Include subfolders" for a faster scan.',
+                  style: theme.textTheme.labelMedium,
+                  textAlign: TextAlign.center,
+                ),
+              ],
               const SizedBox(height: 10),
               if (determinate)
                 Text(
@@ -111,6 +121,12 @@ class VideoScanScreen extends ConsumerWidget {
                   icon: const Icon(Icons.stop_circle_outlined, size: 18),
                   label: const Text('Cancel scan'),
                 ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'Build ${BuildInfo.label}',
+                style: theme.textTheme.labelSmall?.copyWith(color: theme.hintColor),
+                textAlign: TextAlign.center,
               ),
             ],
           ),

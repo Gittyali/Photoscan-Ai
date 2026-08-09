@@ -136,21 +136,37 @@ def run_video_scan(
     """Execute a full video scan. Returns ``None`` if cancelled before finishing."""
 
     start = time.time()
-    on_progress({"phase": "indexing", "message": "Finding videos…", "found": 0})
-    # Stream the walk so indexing never looks frozen on huge trees, stays
-    # cancellable, and surfaces a running count (a runaway count is a strong hint
-    # of a junction loop or an unexpectedly enormous folder).
-    files = []
-    for fe in walk_videos(root, include_subfolders=options.include_subfolders):
-        files.append(fe)
-        if len(files) % 25 == 0:
-            if is_cancelled():
-                return None
+    on_progress({"phase": "indexing", "message": "Finding videos…", "found": 0, "scanned": 0})
+
+    # Stream the walk so indexing never looks frozen — even when a huge folder
+    # tree (e.g. a whole data drive) has long stretches of non-video files before
+    # any video is found. Progress is reported per folder scanned, throttled in
+    # time, and stays cancellable throughout.
+    last_emit = [0.0]
+
+    def on_scan(folders: int, found: int) -> bool:
+        if is_cancelled():
+            return True
+        now = time.time()
+        if now - last_emit[0] >= 0.3:
+            last_emit[0] = now
             on_progress({
                 "phase": "indexing",
-                "message": f"Finding videos… {len(files)} found",
-                "found": len(files),
+                "found": found,
+                "scanned": folders,
+                "message": f"Scanning folders… {found} videos found so far",
             })
+        return False
+
+    files = list(
+        walk_videos(
+            root,
+            include_subfolders=options.include_subfolders,
+            on_scan=on_scan,
+        )
+    )
+    if is_cancelled():
+        return None
     total = len(files)
     total_bytes = sum(f.size_bytes for f in files)
 
