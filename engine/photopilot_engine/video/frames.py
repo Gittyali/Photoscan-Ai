@@ -29,17 +29,22 @@ log = get_logger()
 TILE_WIDTH = 300  # px per filmstrip frame / poster width
 
 
-def frame_count_for(duration: float, max_frames: int = 24) -> int:
-    """How many frames to sample for a clip of the given length."""
+def frame_count_for(duration: float, max_frames: int = 12) -> int:
+    """How many frames to sample for a clip of the given length.
+
+    Each frame is one FFmpeg fast-seek invocation, and process spawns are the
+    dominant cost on Windows (antivirus scans every launch), so we keep the
+    count modest — enough for a useful scrub filmstrip and a robust blur score.
+    """
 
     if duration <= 0:
         return 1
     if duration < 2:
-        return 6
+        return 4
     if duration < 10:
-        return 12
+        return 6
     if duration < 60:
-        return 18
+        return 9
     return max_frames
 
 

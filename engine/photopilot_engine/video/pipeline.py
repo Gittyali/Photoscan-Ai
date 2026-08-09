@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import os
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Callable
 
 from ..log import get_logger
@@ -136,8 +136,21 @@ def run_video_scan(
     """Execute a full video scan. Returns ``None`` if cancelled before finishing."""
 
     start = time.time()
-    on_progress({"phase": "indexing", "message": "Finding videos…"})
-    files = list(walk_videos(root, include_subfolders=options.include_subfolders))
+    on_progress({"phase": "indexing", "message": "Finding videos…", "found": 0})
+    # Stream the walk so indexing never looks frozen on huge trees, stays
+    # cancellable, and surfaces a running count (a runaway count is a strong hint
+    # of a junction loop or an unexpectedly enormous folder).
+    files = []
+    for fe in walk_videos(root, include_subfolders=options.include_subfolders):
+        files.append(fe)
+        if len(files) % 25 == 0:
+            if is_cancelled():
+                return None
+            on_progress({
+                "phase": "indexing",
+                "message": f"Finding videos… {len(files)} found",
+                "found": len(files),
+            })
     total = len(files)
     total_bytes = sum(f.size_bytes for f in files)
 
@@ -164,10 +177,14 @@ def run_video_scan(
 
     try:
         with ThreadPoolExecutor(max_workers=max_workers) as pool:
-            for v in pool.map(worker, args):
+            # as_completed (not ordered map): progress reflects real completions,
+            # so a single slow/huge/problematic video can't stall the counter.
+            futures = [pool.submit(worker, a) for a in args]
+            for fut in as_completed(futures):
                 if is_cancelled():
                     pool.shutdown(cancel_futures=True)
                     return None
+                v = fut.result()
                 if v.error:
                     error_files += 1
                 elif options.detect_blurry and v.blur_class in ("blurry", "very_blurry"):

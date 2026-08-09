@@ -88,7 +88,9 @@ class VideoScanScreen extends ConsumerWidget {
               Text(
                 determinate
                     ? '${Formatters.count(progress.processed)} of ${Formatters.count(progress.total)} videos • ${Formatters.remaining(progress.remainingSeconds)}'
-                    : 'Your originals stay untouched.',
+                    : progress.phase == 'indexing' && progress.found > 0
+                        ? '${Formatters.count(progress.found)} videos found so far…'
+                        : 'Your originals stay untouched.',
                 style: theme.textTheme.bodyMedium,
                 textAlign: TextAlign.center,
               ),

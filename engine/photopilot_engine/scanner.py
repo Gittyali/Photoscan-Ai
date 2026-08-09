@@ -101,6 +101,20 @@ def count_images(root: str | Path) -> int:
     return total
 
 
+def _is_reparse_point(path: str) -> bool:
+    """True for a Windows junction / symlink reparse point.
+
+    ``os.walk`` can otherwise traverse directory junctions and loop forever
+    (e.g. legacy ``Application Data`` junctions), making a scan appear frozen.
+    """
+
+    try:
+        attrs = os.stat(path, follow_symlinks=False).st_file_attributes  # type: ignore[attr-defined]
+        return bool(attrs & 0x400)  # FILE_ATTRIBUTE_REPARSE_POINT
+    except (OSError, AttributeError):
+        return False
+
+
 def _entry_for(dirpath: str, filename: str) -> FileEntry | None:
     full = os.path.join(dirpath, filename)
     try:
@@ -145,8 +159,15 @@ def walk_videos(root: str | Path, include_subfolders: bool = False) -> Iterator[
         return
 
     for dirpath, dirnames, filenames in os.walk(root, onerror=lambda _e: None):
-        # Skip hidden/system folders quietly (e.g. $RECYCLE.BIN, .thumbnails).
-        dirnames[:] = [d for d in dirnames if not d.startswith(".") and not d.startswith("$")]
+        # Skip hidden/system folders quietly (e.g. $RECYCLE.BIN, .thumbnails) and
+        # never descend into reparse points (junctions), which can loop forever.
+        dirnames[:] = [
+            d
+            for d in dirnames
+            if not d.startswith(".")
+            and not d.startswith("$")
+            and not _is_reparse_point(os.path.join(dirpath, d))
+        ]
         for filename in filenames:
             if not is_video(filename):
                 continue
