@@ -84,11 +84,17 @@ jobs:
 
       - name: Build Flutter Windows release
         working-directory: app
+        shell: pwsh
         run: |
+          $short = "${{ github.sha }}".Substring(0,7)
+          $stamp = (Get-Date).ToUniversalTime().ToString("yyyy-MM-dd HH:mm 'UTC'")
+          Write-Host "Stamping build $short at $stamp"
           flutter config --enable-windows-desktop
           flutter create --platforms=windows .
           flutter pub get
-          flutter build windows --release
+          flutter build windows --release `
+            --dart-define=BUILD_ID=$short `
+            --dart-define="BUILD_TIME=$stamp"
 
       # ---- 3. Bundle the engine next to the app ----
       - name: Bundle engine with the app
@@ -143,6 +149,10 @@ jobs:
           prerelease: true
           body: |
             Ready-to-run Windows build of PhotoPilot AI, built automatically.
+
+            **Build:** `${{ github.sha }}` (run #${{ github.run_number }}) — the
+            same short id shows on the Video Scan home screen and in Settings →
+            About, so you can confirm you're running the latest build.
 
             **How to install:**
             - **PhotoPilotAI-Setup.exe** — download and run it. It installs the app

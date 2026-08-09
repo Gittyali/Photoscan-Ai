@@ -2,6 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/constants/build_info.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/ui_widgets.dart';
 import '../../state/app_providers.dart';
@@ -161,6 +162,12 @@ class VideoHomeScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: 28),
                 const _PrivacyNote(),
+                const SizedBox(height: 10),
+                Text(
+                  'Build ${BuildInfo.label}',
+                  style: theme.textTheme.labelSmall
+                      ?.copyWith(color: theme.hintColor),
+                ),
               ],
             ),
           ),

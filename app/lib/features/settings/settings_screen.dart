@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/constants/app_constants.dart';
+import '../../core/constants/build_info.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/ui_widgets.dart';
 import '../../data/models/app_settings.dart';
@@ -413,8 +414,12 @@ class _AboutCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 14),
-          Text('${AppConstants.appName} • Version 1.0.0',
+          Text('${AppConstants.appName} • Version 1.1.0 (Video Scan)',
               style: theme.textTheme.labelMedium),
+          const SizedBox(height: 2),
+          SelectableText('Build ${BuildInfo.label}',
+              style: theme.textTheme.labelMedium
+                  ?.copyWith(fontFamily: 'Consolas')),
         ],
       ),
     );
